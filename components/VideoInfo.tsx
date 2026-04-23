@@ -4,6 +4,24 @@ import { useState } from "react";
 import EmptyState from "./EmptyState";
 import { infos } from "@/constants";
 
+/**
+ * Convert an `HH:MM:SS` timestamp string (as produced by `parseTranscript`)
+ * into a seconds offset, suitable for the Cloudinary player's `#t=` fragment.
+ */
+function timestampToSeconds(time: string): number {
+  const parts = time.split(":").map(Number);
+  if (parts.some((n) => Number.isNaN(n))) return 0;
+  if (parts.length === 3) {
+    const [h, m, s] = parts;
+    return h * 3600 + m * 60 + s;
+  }
+  if (parts.length === 2) {
+    const [m, s] = parts;
+    return m * 60 + s;
+  }
+  return parts[0] ?? 0;
+}
+
 const VideoInfo = ({
   transcript,
   createdAt,
@@ -11,6 +29,7 @@ const VideoInfo = ({
   videoId,
   videoUrl,
   title,
+  onSeek,
 }: VideoInfoProps) => {
   const [info, setInfo] = useState("transcript");
   const parsedTranscript = parseTranscript(transcript || "");
@@ -18,12 +37,22 @@ const VideoInfo = ({
   const renderTranscript = () => (
     <ul className="transcript">
       {parsedTranscript.length > 0 ? (
-        parsedTranscript.map((item, index) => (
-          <li key={index}>
-            <h2>[{item.time}]</h2>
-            <p>{item.text}</p>
-          </li>
-        ))
+        parsedTranscript.map((item, index) => {
+          const seconds = timestampToSeconds(item.time);
+          return (
+            <li key={index}>
+              <button
+                type="button"
+                onClick={() => onSeek?.(seconds)}
+                className="text-left w-full hover:bg-pink-50 dark:hover:bg-gray-800 rounded px-2 py-1 transition-colors"
+                title={`Jump to ${item.time}`}
+              >
+                <h2 className="text-pink-400 font-semibold">[{item.time}]</h2>
+                <p>{item.text}</p>
+              </button>
+            </li>
+          );
+        })
       ) : (
         <EmptyState
           icon="/assets/icons/copy.svg"
@@ -64,7 +93,7 @@ const VideoInfo = ({
           <h2>{label}</h2>
           <p
             className={cn({
-              "text-pink-100 truncate": label === "Video url",
+              "text-pink-400 truncate": label === "Video url",
             })}
           >
             {value}
@@ -81,7 +110,7 @@ const VideoInfo = ({
           <button
             key={item}
             className={cn({
-              "text-pink-100 border-b-2 border-pink-100": info === item,
+              "text-pink-400 border-b-2 border-pink-400": info === item,
             })}
             onClick={() => setInfo(item)}
           >

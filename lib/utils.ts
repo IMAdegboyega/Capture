@@ -220,3 +220,14 @@ export const createIframeLink = (videoId: string) => {
   const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "";
   return `https://player.cloudinary.com/embed/?cloud_name=${cloudName}&public_id=${videoId}&fluid=true&controls=true&source[source_types][0]=mp4`;
 };
+
+/**
+ * Auto-generate a thumbnail URL from a video's Cloudinary public_id.
+ * Uses `so_2` (2-second offset) which is instantly available after upload.
+ * Switch to `so_auto` later if you want Cloudinary to pick an "interesting"
+ * frame, but `so_auto` requires the video's analysis pass to complete.
+ */
+export const buildAutoThumbnailUrl = (videoPublicId: string): string => {
+  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "";
+  return `https://res.cloudinary.com/${cloudName}/video/upload/so_2,w_640,h_360,c_fill,q_auto,f_jpg/${videoPublicId}.jpg`;
+};

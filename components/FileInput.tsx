@@ -10,9 +10,19 @@ const FileInput = ({
   onChange,
   onReset,
   type,
+  optional,
+  helperText,
 }: FileInputProps) => (
   <section className="file-input">
-    <label htmlFor={id}>{label}</label>
+    <label htmlFor={id}>
+      {label}
+      {optional && (
+        <span className="text-gray-400 font-normal ml-1">(optional)</span>
+      )}
+    </label>
+    {helperText && (
+      <p className="text-xs text-gray-500 -mt-1 mb-1">{helperText}</p>
+    )}
     <input
       type="file"
       id={id}

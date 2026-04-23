@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useScreenRecording } from "@/lib/hooks/useScreenRecording";
+import { putBlob } from "@/lib/blobStore";
 import { ICONS } from "@/constants";
 
 const RecordScreen = () => {
@@ -38,21 +39,44 @@ const RecordScreen = () => {
       videoRef.current.src = recordedVideoUrl;
   };
 
-  const goToUpload = () => {
-    if (!recordedBlob) return;
-    const url = URL.createObjectURL(recordedBlob);
-    sessionStorage.setItem(
-      "recordedVideo",
-      JSON.stringify({
-        url,
-        name: "screen-recording.webm",
-        type: recordedBlob.type,
-        size: recordedBlob.size,
-        duration: recordingDuration || 0, // Store the duration with the video data
-      })
-    );
-    router.push("/upload");
-    closeModal();
+  const goToUpload = async () => {
+    console.log("[RecordScreen] goToUpload clicked", {
+      hasBlob: !!recordedBlob,
+      blobSize: recordedBlob?.size,
+      blobType: recordedBlob?.type,
+      duration: recordingDuration,
+    });
+
+    if (!recordedBlob) {
+      console.warn("[RecordScreen] No recordedBlob — aborting navigation");
+      return;
+    }
+
+    try {
+      // Stash the ACTUAL Blob in IndexedDB so it survives any navigation
+      // (hard or soft). A `blob:` URL is document-scoped and dies the moment
+      // the tab's document is replaced, which is what was producing
+      // `ERR_FILE_NOT_FOUND` on /upload.
+      await putBlob("recordedVideo", recordedBlob);
+      sessionStorage.setItem(
+        "recordedVideoMeta",
+        JSON.stringify({
+          name: "screen-recording.webm",
+          type: recordedBlob.type,
+          size: recordedBlob.size,
+          duration: recordingDuration || 0,
+        }),
+      );
+      console.log(
+        "[RecordScreen] Blob saved to IndexedDB, navigating to /upload",
+      );
+      // Hard navigation avoids a race between AnimatePresence exit and
+      // useScreenRecording cleanup that was previously making `router.push`
+      // silently no-op. The blob now lives in IndexedDB, so a hard nav is safe.
+      window.location.assign("/upload");
+    } catch (err) {
+      console.error("[RecordScreen] goToUpload threw:", err);
+    }
   };
 
   return (

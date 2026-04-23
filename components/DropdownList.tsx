@@ -38,7 +38,7 @@ const DropdownList = ({
               <li
                 key={option}
                 className={cn("list-item transition-colors duration-150", {
-                  "bg-pink-100 text-white": selectedOption === option,
+                  "bg-pink-400 text-white": selectedOption === option,
                 })}
                 onClick={() => handleOptionClick(option)}
               >

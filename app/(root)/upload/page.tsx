@@ -10,6 +10,8 @@ import { useRouter } from "next/navigation";
 import { FileInput, FormField } from "@/components";
 import { useFileInput } from "@/lib/hooks/useFileInput";
 import { MAX_THUMBNAIL_SIZE, MAX_VIDEO_SIZE } from "@/constants";
+import { buildAutoThumbnailUrl } from "@/lib/utils";
+import { getBlob, deleteBlob } from "@/lib/blobStore";
 import { motion } from "framer-motion";
 import toast from "react-hot-toast";
 
@@ -34,39 +36,91 @@ const UploadPage = () => {
   }, [video.duration]);
 
   useEffect(() => {
+    let cancelled = false;
+
     const checkForRecordedVideo = async () => {
+      const metaRaw = sessionStorage.getItem("recordedVideoMeta");
+      if (!metaRaw) return;
+
+      let meta: {
+        name: string;
+        type: string;
+        size: number;
+        duration: number;
+      };
       try {
-        const stored = sessionStorage.getItem("recordedVideo");
-        if (!stored) return;
+        meta = JSON.parse(metaRaw);
+      } catch {
+        sessionStorage.removeItem("recordedVideoMeta");
+        return;
+      }
+      console.log("[UploadPage] Found recordedVideoMeta", meta);
 
-        const { url, name, type, duration } = JSON.parse(stored);
-        const blob = await fetch(url).then((res) => res.blob());
-        const file = new File([blob], name, { type, lastModified: Date.now() });
-
-        if (video.inputRef.current) {
-          const dataTransfer = new DataTransfer();
-          dataTransfer.items.add(file);
-          video.inputRef.current.files = dataTransfer.files;
-
-          const event = new Event("change", { bubbles: true });
-          video.inputRef.current.dispatchEvent(event);
-
-          video.handleFileChange({
-            target: { files: dataTransfer.files },
-          } as ChangeEvent<HTMLInputElement>);
-        }
-
-        if (duration) setVideoDuration(duration);
-
-        sessionStorage.removeItem("recordedVideo");
-        URL.revokeObjectURL(url);
+      // Read the blob from IndexedDB without deleting it yet. Using a
+      // non-destructive read means React Strict Mode's double-invocation
+      // doesn't race: the first (cancelled) run leaves the blob intact so
+      // the second run can still pick it up.
+      let blob: Blob | null = null;
+      try {
+        blob = await getBlob("recordedVideo");
       } catch (err) {
-        console.error("Error loading recorded video:", err);
+        console.warn("[UploadPage] getBlob failed:", err);
+      }
+
+      if (cancelled) {
+        console.log("[UploadPage] Effect cancelled after getBlob");
+        return;
+      }
+      if (!blob) {
+        console.warn(
+          "[UploadPage] No blob in IndexedDB — clearing stale meta entry",
+        );
+        sessionStorage.removeItem("recordedVideoMeta");
+        return;
+      }
+
+      const file = new File([blob], meta.name, {
+        type: meta.type || blob.type,
+        lastModified: Date.now(),
+      });
+
+      if (video.inputRef.current) {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(file);
+        video.inputRef.current.files = dataTransfer.files;
+
+        video.handleFileChange({
+          target: { files: dataTransfer.files },
+        } as ChangeEvent<HTMLInputElement>);
+
+        console.log(
+          "[UploadPage] Recorded video attached to file input:",
+          file.size,
+          "bytes",
+        );
+
+        // Clean up only after the file is successfully handed to React state.
+        // Doing this earlier (or unconditionally) means a Strict Mode second
+        // run finds nothing and silently fails.
+        if (meta.duration) setVideoDuration(meta.duration);
+        try { await deleteBlob("recordedVideo"); } catch {}
+        sessionStorage.removeItem("recordedVideoMeta");
+      } else {
+        console.warn(
+          "[UploadPage] video.inputRef.current is null — leaving blob+meta for retry",
+        );
       }
     };
 
     checkForRecordedVideo();
-  }, [video]);
+
+    return () => {
+      cancelled = true;
+    };
+    // We intentionally run this only once on mount. `video` is a new object
+    // each render, so including it caused an infinite loop of fetches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleInputChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -79,8 +133,8 @@ const UploadPage = () => {
     e.preventDefault();
     setError(null);
 
-    if (!video.file || !thumbnail.file) {
-      const msg = "Please upload video and thumbnail files.";
+    if (!video.file) {
+      const msg = "Please upload a video file.";
       setError(msg);
       toast.error(msg);
       return;
@@ -101,13 +155,16 @@ const UploadPage = () => {
       const videoResult = await uploadVideo(video.file);
       const videoPublicId = videoResult.public_id;
 
-      // Upload thumbnail directly to Cloudinary
-      const thumbResult = await uploadThumbnail(thumbnail.file);
+      // If the user provided a thumbnail, upload it. Otherwise let Cloudinary
+      // auto-generate one from a frame of the video.
+      const thumbnailUrl = thumbnail.file
+        ? (await uploadThumbnail(thumbnail.file)).secure_url
+        : buildAutoThumbnailUrl(videoPublicId);
 
       // Save metadata to our backend
       await saveVideoDetails({
         videoId: videoPublicId,
-        thumbnailUrl: thumbResult.secure_url,
+        thumbnailUrl,
         ...formData,
         duration: videoResult.duration
           ? Math.round(videoResult.duration)
@@ -176,6 +233,8 @@ const UploadPage = () => {
           onChange={thumbnail.handleFileChange}
           onReset={thumbnail.resetFile}
           type="image"
+          optional
+          helperText="Leave empty and we'll generate one from your video."
         />
 
         <FormField

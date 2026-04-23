@@ -1,6 +1,10 @@
 "use client";
 import { daysAgo } from "@/lib/utils";
-import { deleteVideo, updateVideoVisibility } from "@/lib/api/videos";
+import {
+  deleteVideo,
+  setVideoPassword,
+  updateVideoVisibility,
+} from "@/lib/api/videos";
 import Image from "next/image";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -8,6 +12,7 @@ import { useAuth } from "@/lib/auth-context";
 import { visibilities } from "@/constants";
 import DropdownList from "./DropdownList";
 import ImageWithFallback from "./ImageWithFallback";
+import EmbedDialog from "./EmbedDialog";
 import toast from "react-hot-toast";
 
 const VideoDetailHeader = ({
@@ -19,6 +24,8 @@ const VideoDetailHeader = ({
   ownerId,
   visibility,
   thumbnailUrl,
+  passwordProtected,
+  embedEnabled = true,
 }: VideoDetailHeaderProps) => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -26,6 +33,8 @@ const VideoDetailHeader = ({
     visibility as Visibility
   );
   const [isUpdating, setIsUpdating] = useState(false);
+  const [showEmbed, setShowEmbed] = useState(false);
+  const [isProtected, setIsProtected] = useState(!!passwordProtected);
   const router = useRouter();
   const { user } = useAuth();
   const userId = user?.id;
@@ -67,6 +76,32 @@ const VideoDetailHeader = ({
     toast.success("Link copied!");
   };
 
+  const handleSetPassword = async () => {
+    // null/empty clears; otherwise set.
+    if (isProtected) {
+      if (!confirm("Remove the password on this video?")) return;
+      try {
+        await setVideoPassword(videoId, null);
+        setIsProtected(false);
+        toast.success("Password removed");
+      } catch (err) {
+        console.error(err);
+        toast.error("Failed to remove password");
+      }
+      return;
+    }
+    const pw = prompt("Set a password for this video (leave empty to cancel):");
+    if (!pw) return;
+    try {
+      await setVideoPassword(videoId, pw);
+      setIsProtected(true);
+      toast.success("Password set — viewers will need it to watch");
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to set password");
+    }
+  };
+
   const TriggerVisibility = (
     <div className="visibility-trigger">
       <div>
@@ -87,6 +122,9 @@ const VideoDetailHeader = ({
       />
     </div>
   );
+
+  const canEmbed =
+    embedEnabled && visibilityState === "public" && !isProtected;
 
   return (
     <header className="detail-header">
@@ -110,7 +148,7 @@ const VideoDetailHeader = ({
         </figure>
       </aside>
       <aside className="cta">
-        <button onClick={copyLink}>
+        <button onClick={copyLink} title="Copy link">
           <Image
             src={
               copied ? "/assets/images/checked.png" : "/assets/icons/link.svg"
@@ -120,8 +158,27 @@ const VideoDetailHeader = ({
             height={24}
           />
         </button>
+        {canEmbed && (
+          <button
+            type="button"
+            onClick={() => setShowEmbed(true)}
+            className="text-sm px-3 py-1.5 rounded-md border hover:bg-gray-50"
+            title="Get embed code"
+          >
+            Embed
+          </button>
+        )}
         {isOwner && (
           <div className="user-btn">
+            <button
+              type="button"
+              onClick={handleSetPassword}
+              className="text-sm px-3 py-1.5 rounded-md border hover:bg-gray-50"
+              title={isProtected ? "Remove password" : "Add password"}
+            >
+              {isProtected ? "🔒 Password on" : "Set password"}
+            </button>
+            <div className="bar" />
             <button
               className="delete-btn"
               onClick={handleDelete}
@@ -145,6 +202,12 @@ const VideoDetailHeader = ({
           </div>
         )}
       </aside>
+
+      <EmbedDialog
+        videoId={videoId}
+        open={showEmbed}
+        onClose={() => setShowEmbed(false)}
+      />
     </header>
   );
 };

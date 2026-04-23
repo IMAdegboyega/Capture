@@ -15,3 +15,6 @@ export { default as PageTransition } from "./PageTransition";
 export { default as VideoCardSkeleton } from "./VideoCardSkeleton";
 export { default as VideoGridSkeleton } from "./VideoGridSkeleton";
 export { default as ToastProvider } from "./ToastProvider";
+export { default as CommentSection } from "./CommentSection";
+export { default as PasswordGate } from "./PasswordGate";
+export { default as EmbedDialog } from "./EmbedDialog";

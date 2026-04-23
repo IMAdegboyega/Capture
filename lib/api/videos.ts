@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { getVideoUnlockToken } from "../video-unlock";
 
 // ─── Types ──────────────────────────────────────────────────────────────────────
 
@@ -22,6 +23,10 @@ interface VideoData {
   user_id: string;
   views: number;
   duration: number | null;
+  password_protected?: boolean;
+  embed_enabled?: boolean;
+  processing_status?: string;
+  processing_progress?: number;
   created_at: string;
   updated_at: string;
 }
@@ -35,6 +40,7 @@ interface UserBrief {
 interface VideoWithUser {
   video: VideoData;
   user: UserBrief | null;
+  locked?: boolean;
 }
 
 interface PaginationMeta {
@@ -163,15 +169,79 @@ export async function getAllVideos(
   return apiFetch<VideoListResponse>(`/api/videos?${params.toString()}`);
 }
 
+function unlockHeaders(videoId: string): Record<string, string> {
+  const token = getVideoUnlockToken(videoId);
+  return token ? { "X-Video-Unlock": token } : {};
+}
+
 export async function getVideoById(videoId: string): Promise<VideoWithUser> {
-  return apiFetch<VideoWithUser>(`/api/videos/${videoId}`);
+  return apiFetch<VideoWithUser>(`/api/videos/${videoId}`, {
+    headers: unlockHeaders(videoId),
+  });
 }
 
 export async function getTranscript(videoId: string): Promise<string> {
-  const data = await apiFetch<{ transcript: string }>(
-    `/api/videos/${videoId}/transcript`
+  try {
+    const data = await apiFetch<{ transcript: string }>(
+      `/api/videos/${videoId}/transcript`,
+      { headers: unlockHeaders(videoId) }
+    );
+    return data.transcript;
+  } catch {
+    // Locked or missing transcript — return empty so the UI falls back gracefully.
+    return "";
+  }
+}
+
+// ─── Password protection ────────────────────────────────────────────────────────
+
+export async function verifyVideoPassword(
+  videoId: string,
+  password: string
+): Promise<{ unlock_token: string; expires_in: number }> {
+  return apiFetch<{ unlock_token: string; expires_in: number }>(
+    `/api/videos/${videoId}/verify-password`,
+    {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    }
   );
-  return data.transcript;
+}
+
+export async function setVideoPassword(
+  videoId: string,
+  password: string | null
+): Promise<{ password_protected: boolean }> {
+  return apiFetch<{ password_protected: boolean }>(
+    `/api/videos/${videoId}/password`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ password }),
+    }
+  );
+}
+
+// ─── Embed ──────────────────────────────────────────────────────────────────────
+
+export async function getEmbedCode(
+  videoId: string
+): Promise<{ iframe_html: string; embed_url: string }> {
+  return apiFetch<{ iframe_html: string; embed_url: string }>(
+    `/api/videos/${videoId}/embed`
+  );
+}
+
+export async function updateEmbedEnabled(
+  videoId: string,
+  enabled: boolean
+): Promise<{ embed_enabled: boolean }> {
+  return apiFetch<{ embed_enabled: boolean }>(
+    `/api/videos/${videoId}/embed`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ embed_enabled: enabled }),
+    }
+  );
 }
 
 export async function getVideoProcessingStatus(

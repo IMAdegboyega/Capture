@@ -31,6 +31,8 @@ declare interface FileInputProps {
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;
   onReset: () => void;
   type: "video" | "image";
+  optional?: boolean;
+  helperText?: string;
 }
 
 declare interface TranscriptEntry {
@@ -83,11 +85,19 @@ declare interface VideoDetailHeaderProps {
   ownerId: string;
   visibility: string;
   thumbnailUrl: string;
+  passwordProtected?: boolean;
+  embedEnabled?: boolean;
 }
 
 declare interface VideoPlayerProps {
   videoId: string;
   className?: string;
+  /** Seconds offset to jump playback to. Change to re-seek. */
+  seekTo?: number;
+  /** Called on every timeupdate event with the current playback position. */
+  onTimeUpdate?: (seconds: number) => void;
+  /** Called once the Cloudinary player instance is ready. */
+  onPlayerReady?: (player: any) => void;
 }
 declare interface VideoInfoProps {
   transcript?: string;
@@ -96,6 +106,8 @@ declare interface VideoInfoProps {
   description: string;
   videoId: string;
   videoUrl: string;
+  /** Called when a transcript line is clicked; receives a seconds offset. */
+  onSeek?: (seconds: number) => void;
 }
 
 declare interface ImageWithFallbackProps extends Omit<ImageProps, "src"> {
@@ -231,14 +243,4 @@ declare interface MediaStreams {
   hasDisplayAudio: boolean;
 }
 
-declare interface RecordingHandlers {
-  onDataAvailable: (e: BlobEvent) => void;
-  onStop: () => void;
-}
-
-declare interface RecordingState {
-  isRecording: boolean;
-  recordedBlob: Blob | null;
-  recordedVideoUrl: string;
-  recordingDuration: number;
-}
+declare interface RecordingH

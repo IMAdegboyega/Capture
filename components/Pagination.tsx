@@ -65,7 +65,7 @@ const Pagination = ({
               key={`page-${page}`}
               onClick={() => navigateToPage(page as number)}
               className={cn({
-                "bg-pink-100 text-white": currentPage === page,
+                "bg-pink-400 text-white": currentPage === page,
               })}
             >
               {page}
